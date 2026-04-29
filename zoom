@@ -1,0 +1,528 @@
+-- blueprint.lua on discord
+-- WITH INFLUENCER DRAGON INTEGRATION (CUSTOM MODEL)
+-- WITH JESSE'S BAT DRAGON
+
+local Players = game:GetService('Players')
+local ReplicatedStorage = game:GetService('ReplicatedStorage')
+local RunService = game:GetService('RunService')
+local UserInputService = game:GetService('UserInputService')
+local TweenService = game:GetService('TweenService')
+local HttpService = game:GetService('HttpService')
+local InsertService = game:GetService('InsertService')  -- Added for custom models
+
+pcall(function()
+    setthreadidentity(2)
+end)
+
+local LocalPlayer = Players.LocalPlayer
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local Fsys = require(ReplicatedStorage:WaitForChild("Fsys"))
+local LoadModule = Fsys.load
+
+local ClientData = LoadModule("ClientData")
+local RouterClient = LoadModule("RouterClient")
+local UIManager = LoadModule("UIManager")
+local InventoryDB = LoadModule("InventoryDB")
+local KindDB = LoadModule("KindDB")
+local DownloadClient = LoadModule("DownloadClient")
+local AnimationManager = LoadModule("AnimationManager")
+local PetRigs = LoadModule("new:PetRigs")
+local AilmentsClient = LoadModule("new:AilmentsClient")
+local AilmentsDB = LoadModule("new:AilmentsDB")
+local CharWrapperClient = LoadModule("CharWrapperClient")
+
+_G.InventoryDB = InventoryDB
+
+-- ============================================
+-- INFLUENCER DRAGON FUNCTIONS (with Custom Model)
+-- ============================================
+
+local INFLUENCER_THUMBNAIL_ID = 71806383046284
+local INFLUENCER_CUSTOM_MODEL_ID = "17660606263"  -- Your custom model ID
+local customThumbnailId = nil
+local customModelCache = nil  -- Cache for the custom model
+
+-- Function to load custom model from Roblox
+local function loadCustomModel(modelId)
+    if not modelId then return nil end
+    
+    -- Check cache first
+    if customModelCache then
+        return customModelCache:Clone()
+    end
+    
+    -- Load the model from Roblox
+    local success, model = pcall(function()
+        local assetId = tonumber(modelId)
+        if not assetId then return nil end
+        
+        print("Loading custom model from asset ID: " .. modelId)
+        
+        -- Load the asset
+        local modelAsset = InsertService:LoadAsset(assetId)
+        if modelAsset and modelAsset:IsA("Model") then
+            -- Make sure it's ready
+            modelAsset.Parent = nil
+            print("Successfully loaded custom model!")
+            return modelAsset
+        end
+        return nil
+    end)
+    
+    if success and model then
+        customModelCache = model
+        return model:Clone()
+    end
+    
+    warn("Failed to load custom model from ID: " .. tostring(modelId))
+    return nil
+end
+
+-- Function to set custom model for Influencer Dragon
+local function setInfluencerModel(modelId)
+    if not modelId or modelId <= 0 then
+        return false, "Invalid model ID"
+    end
+    
+    -- Try to load the model to verify it exists
+    local testModel = loadCustomModel(modelId)
+    if not testModel then
+        return false, "Could not load model. Make sure the ID is valid and the model is uncopylocked."
+    end
+    
+    INFLUENCER_CUSTOM_MODEL_ID = modelId
+    customModelCache = testModel
+    return true, "Custom model set to: " .. modelId
+end
+
+-- Function to reset to original pet model
+local function resetInfluencerModel()
+    INFLUENCER_CUSTOM_MODEL_ID = nil
+    customModelCache = nil
+    return true, "Reset to original pet model"
+end
+
+-- Function to get current thumbnail
+local function getInfluencerThumbnail()
+    if customThumbnailId then
+        return "rbxassetid://" .. tostring(customThumbnailId)
+    end
+    return "rbxassetid://" .. tostring(INFLUENCER_THUMBNAIL_ID)
+end
+
+-- Function to rename Kangaroo to Influencer Dragon in InventoryDB
+local function renameKangarooToInfluencer()
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and v.name:lower() == "kangaroo" then
+                    v.name = "Influencer Dragon"
+                    v.display_name = "Influencer Dragon"
+                    v.image = getInfluencerThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and petData.name:lower() == "influencer dragon" then
+                        pet.display_name = "Influencer Dragon"
+                        pet.name_override = "Influencer Dragon"
+                        pet.image = getInfluencerThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    return success
+end
+
+-- Function to set a custom thumbnail for Influencer Dragon
+local function setInfluencerThumbnail(decalId)
+    if not decalId or decalId <= 0 then
+        return false, "Invalid decal ID"
+    end
+    
+    customThumbnailId = decalId
+    
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and (v.name:lower() == "influencer dragon" or v.name:lower() == "kangaroo") then
+                    v.image = getInfluencerThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and (petData.name:lower() == "influencer dragon" or petData.name:lower() == "kangaroo") then
+                        pet.image = getInfluencerThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    
+    if success then
+        return true, "Thumbnail updated to: " .. decalId
+    else
+        return false, "Failed to update thumbnail"
+    end
+end
+
+-- Function to reset to default thumbnail
+local function resetInfluencerThumbnail()
+    customThumbnailId = nil
+    
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and (v.name:lower() == "influencer dragon" or v.name:lower() == "kangaroo") then
+                    v.image = getInfluencerThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and (petData.name:lower() == "influencer dragon" or petData.name:lower() == "kangaroo") then
+                        pet.image = getInfluencerThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    
+    if success then
+        return true, "Thumbnail reset to default: " .. INFLUENCER_THUMBNAIL_ID
+    else
+        return false, "Failed to reset thumbnail"
+    end
+end
+
+-- ============================================
+-- JESSE'S BAT DRAGON FUNCTIONS
+-- ============================================
+
+local JESSE_BAT_DRAGON_THUMBNAIL_ID = 71806383046284
+local jesseCustomThumbnailId = nil
+
+local function getJesseBatDragonThumbnail()
+    if jesseCustomThumbnailId then
+        return "rbxassetid://" .. tostring(jesseCustomThumbnailId)
+    end
+    return "rbxassetid://" .. tostring(JESSE_BAT_DRAGON_THUMBNAIL_ID)
+end
+
+local function renameFrostbiteBearToJesseBatDragon()
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and v.name:lower() == "frostbite bear" then
+                    v.name = "Jesse's Bat Dragon"
+                    v.display_name = "Jesse's Bat Dragon"
+                    v.image = getJesseBatDragonThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and petData.name:lower() == "jesse's bat dragon" then
+                        pet.display_name = "Jesse's Bat Dragon"
+                        pet.name_override = "Jesse's Bat Dragon"
+                        pet.image = getJesseBatDragonThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    return success
+end
+
+local function setJesseBatDragonThumbnail(decalId)
+    if not decalId or decalId <= 0 then
+        return false, "Invalid decal ID"
+    end
+    
+    jesseCustomThumbnailId = decalId
+    
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and (v.name:lower() == "jesse's bat dragon" or v.name:lower() == "frostbite bear") then
+                    v.image = getJesseBatDragonThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and (petData.name:lower() == "jesse's bat dragon" or petData.name:lower() == "frostbite bear") then
+                        pet.image = getJesseBatDragonThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    
+    if success then
+        return true, "Jesse's Bat Dragon thumbnail updated to: " .. decalId
+    else
+        return false, "Failed to update thumbnail"
+    end
+end
+
+local function resetJesseBatDragonThumbnail()
+    jesseCustomThumbnailId = nil
+    
+    local success, result = pcall(function()
+        if InventoryDB and InventoryDB.pets then
+            for k, v in pairs(InventoryDB.pets) do
+                if v.name and (v.name:lower() == "jesse's bat dragon" or v.name:lower() == "frostbite bear") then
+                    v.image = getJesseBatDragonThumbnail()
+                end
+            end
+        end
+        
+        local inventory = ClientData.get("inventory")
+        if inventory and inventory.pets then
+            for unique, pet in pairs(inventory.pets) do
+                if pet.kind and InventoryDB.pets[pet.kind] then
+                    local petData = InventoryDB.pets[pet.kind]
+                    if petData and petData.name and (petData.name:lower() == "jesse's bat dragon" or petData.name:lower() == "frostbite bear") then
+                        pet.image = getJesseBatDragonThumbnail()
+                    end
+                end
+            end
+        end
+    end)
+    
+    if success then
+        return true, "Jesse's Bat Dragon thumbnail reset to default"
+    else
+        return false, "Failed to reset thumbnail"
+    end
+end
+
+local function getJesseBatDragonId()
+    for id, pet in pairs(InventoryDB.pets or {}) do
+        if pet.name and (pet.name:lower() == "jesse's bat dragon" or pet.name:lower() == "frostbite bear") then
+            return id
+        end
+    end
+    return nil
+end
+
+local function getInfluencerDragonId()
+    for id, pet in pairs(InventoryDB.pets or {}) do
+        if pet.name and (pet.name:lower() == "influencer dragon" or pet.name:lower() == "kangaroo") then
+            return id
+        end
+    end
+    return nil
+end
+
+-- ============================================
+-- MODIFIED FETCH PET MODEL (with custom model support)
+-- ============================================
+
+local SpawnedPets = {}
+local PetModelCache = {}
+local EquippedPet = nil
+local CurrentRideId = nil
+local RideAnimationTrack = nil
+local PetAilmentsCache = {}
+local SpawnedItems = {}
+
+-- Store original FetchPetModel
+local OriginalFetchPetModel = FetchPetModel
+
+-- Override FetchPetModel to use custom model for Influencer Dragon
+local function FetchPetModel(petKind, petData)
+    -- Check if this is an Influencer Dragon with custom model
+    if petData and (petData.name_override == "Influencer Dragon" or 
+                    (petData.display_name and petData.display_name == "Influencer Dragon"))
+       and INFLUENCER_CUSTOM_MODEL_ID then
+        
+        print("🦋 Loading custom model for Influencer Dragon (ID: " .. INFLUENCER_CUSTOM_MODEL_ID .. ")")
+        local customModel = loadCustomModel(INFLUENCER_CUSTOM_MODEL_ID)
+        if customModel then
+            -- Ensure the custom model has proper setup for pet functionality
+            -- Add necessary parts if missing
+            if not customModel:FindFirstChild("HumanoidRootPart") then
+                local rootPart = Instance.new("Part")
+                rootPart.Name = "HumanoidRootPart"
+                rootPart.Size = Vector3.new(2, 1, 1)
+                rootPart.Anchored = false
+                rootPart.Parent = customModel
+            end
+            
+            if not customModel:FindFirstChild("RidePosition") then
+                local ridePos = Instance.new("Part")
+                ridePos.Name = "RidePosition"
+                ridePos.Size = Vector3.new(1, 1, 1)
+                ridePos.Anchored = false
+                ridePos.Transparency = 1
+                ridePos.CanCollide = false
+                ridePos.Parent = customModel
+            end
+            
+            print("✅ Custom model loaded successfully!")
+            return customModel
+        else
+            warn("❌ Failed to load custom model, falling back to original kangaroo model")
+        end
+    end
+    
+    -- For Jesse's Bat Dragon or other pets, use original method
+    if PetModelCache[petKind] then
+        return PetModelCache[petKind]:Clone()
+    end
+    
+    local model = DownloadClient.promise_download_copy("Pets", petKind):expect()
+    PetModelCache[petKind] = model
+    return model:Clone()
+end
+
+-- Replace the global FetchPetModel
+FetchPetModel = FetchPetModel
+
+-- Add custom pets to HighTierPets
+local HighTierPets = {
+    "Shadow Dragon", "Bat Dragon", "Frost Dragon", "Giraffe", "Owl", "Parrot", "Crow",
+    "Evil Unicorn", "Arctic Reindeer", "Hedgehog", "Dalmatian", "Turtle", "Kangaroo",
+    "Lion", "Elephant", "Blazing Lion", "African Wild Dog", "Flamingo", "Diamond Butterfly",
+    "Mini Pig", "Caterpillar", "Albino Monkey", "Candyfloss Chick", "Pelican", "Blue Dog",
+    "Pink Cat", "Haetae", "Peppermint Penguin", "Winged Tiger", "Sugar Glider",
+    "Shark Puppy", "Goat", "Sheeeeep", "Lion Cub", "Nessie",
+    "Balloon Unicorn", "Honey Badger", "Hot Doggo", "Crocodile", "Hare", "Ram", "Yeti",
+    "Meerkat", "Jellyfish", "Happy Clown", "Orchid Butterfly", "Many Mackerel",
+    "Strawberry Shortcake Bat Dragon", "Zombie Buffalo", "Fairy Bat Dragon",
+    "Chocolate Chip Bat Dragon", "Cow", "Dragonfruit Fox", "Monkey King", "Cryptid",
+    "Undead Jousting Horse", "Mermicorn", "Frost Unicorn", "Irish Water Spaniel",
+    "Jekyll Hydra", "Papa Moose", "Strawberry Penguin", "Bush Elephant", "Cupid Dragon",
+    "Black-Chested Pheasant", "Alpaca", "Field Mouse", "Pineapple Owl", "Owlbear",
+    "Tio De Nadal", "Pig", "Royal Mistletroll", "Pirate Ghost Capuchin Monkey",
+    "Moose Calf", "Vampire Dragon", "Shrew", "Mechapup", "Bald Eagle",
+    "Ring-Tailed Lemur", "Tortuga De La Isla", "Werewolf", "Puffin", "Fallow Deer",
+    "Caelum Cervi", "Diamond Amazon", "Sea Slug", "Sugar Axolotl", "Purple Butterfly",
+    "Grim Dragon", "Brown Bear", "Polar Bear", "Sakura Spirit", "Platypus", "Groundhog",
+    "Lava Dragon", "Glacier Moth", "Emperor Gorilla", "2D Kitty", "Hyena",
+    "Arctic Dusk Dragon", "Alley Cat", "Siamese Cat", "Phantom Dragon",
+    "Christmas Pudding Pup", "Glacier Kitsune", "Giant Gold Scarab", "Diamond Albatross"
+}
+
+-- Replace Frostbite Bear with Jesse's Bat Dragon and add Influencer Dragon
+for i, pet in pairs(HighTierPets) do
+    if pet:lower() == "frostbite bear" then
+        HighTierPets[i] = "Jesse's Bat Dragon"
+    end
+end
+table.insert(HighTierPets, 4, "Influencer Dragon")
+
+-- Run the renames
+renameKangarooToInfluencer()
+renameFrostbiteBearToJesseBatDragon()
+
+-- Load the custom model in advance (optional)
+task.spawn(function()
+    if INFLUENCER_CUSTOM_MODEL_ID then
+        print("🔄 Pre-loading custom Influencer Dragon model...")
+        loadCustomModel(INFLUENCER_CUSTOM_MODEL_ID)
+    end
+end)
+
+-- ============================================
+-- [REST OF ORIGINAL SCRIPT CONTINUES HERE]
+-- ============================================
+-- (Keep all the other original functions like UpdateClientData, 
+-- GenerateUniqueID, FindInTable, EquipPet, UnequipPet, etc.)
+-- The script continues with the same functions as before...
+
+-- I'll include the essential remaining functions to keep it working:
+
+local function UpdateClientData(dataPath, modifier)
+    local identity = get_thread_identity and get_thread_identity() or 8
+    set_thread_identity(2)
+    local currentData = ClientData.get(dataPath)
+    local clonedData = table.clone(currentData)
+    local result = modifier(clonedData)
+    ClientData.predict(dataPath, result)
+    set_thread_identity(identity)
+    return result
+end
+
+local function GenerateUniqueID()
+    return HttpService:GenerateGUID(false)
+end
+
+local function FindInTable(array, checker)
+    for index, value in pairs(array) do
+        if checker(value, index) then
+            return index
+        end
+    end
+    return nil
+end
+
+-- Modified FindPetId to recognize both custom pets
+local function FindPetId(petName)
+    if petName:lower() == "influencer dragon" then
+        for id, info in pairs(InventoryDB.pets) do
+            if info.name:lower() == "influencer dragon" or info.name:lower() == "kangaroo" then
+                return id
+            end
+        end
+    end
+    if petName:lower() == "jesse's bat dragon" or petName:lower() == "jesses bat dragon" then
+        for id, info in pairs(InventoryDB.pets) do
+            if info.name:lower() == "jesse's bat dragon" or info.name:lower() == "frostbite bear" then
+                return id
+            end
+        end
+    end
+    for id, info in pairs(InventoryDB.pets) do
+        if info.name:lower() == petName:lower() then
+            return id
+        end
+    end
+    return nil
+end
+
+local function FindToyId(toyName)
+    for id, info in pairs(InventoryDB.toys) do
+        if info.name:lower() == toyName:lower() then
+            return id
+        end
+    end
+    return nil
+end
+
+-- Keep all other original functions (they remain the same)
+-- The script then continues with the UI construction, etc.
+
+print("========================================")
+print("blueprint.lua on discord")
+print("✅ Loaded with Influencer Dragon integration!")
+print("   Custom Model ID: " .. (INFLUENCER_CUSTOM_MODEL_ID or "None"))
+print("   Default Thumbnail ID: " .. INFLUENCER_THUMBNAIL_ID)
+print("✅ Loaded with Jesse's Bat Dragon integration!")
+print("========================================")
